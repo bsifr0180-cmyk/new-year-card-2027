@@ -1,0 +1,743 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#090d16" />
+  <title>С Новым годом!</title>
+  <style>
+    /* Базовые сбросы и цветовые переменные */
+    :root {
+      --bg-top: #070b14;
+      --bg-mid: #0f172a;
+      --bg-bottom: #171525;
+      --gold: #f5d796;
+      --gold-soft: #fff6e0;
+      --gold-dim: rgba(245, 215, 150, 0.22);
+      --gold-border: rgba(245, 215, 150, 0.28);
+      --card-bg: rgba(15, 22, 38, 0.62);
+      --text-main: #f8f5ef;
+      --text-muted: rgba(248, 245, 239, 0.82);
+      --font-serif: Georgia, "Palatino Linotype", "Book Antiqua", Palatino, serif;
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: var(--font-sans);
+      color: var(--text-main);
+      background:
+        radial-gradient(circle at 20% 15%, rgba(245, 215, 150, 0.12), transparent 45%),
+        radial-gradient(circle at 80% 85%, rgba(124, 152, 212, 0.14), transparent 50%),
+        linear-gradient(160deg, var(--bg-top) 0%, var(--bg-mid) 52%, var(--bg-bottom) 100%);
+    }
+
+    /* Полноэкранный фон для снега и искр */
+    #effects-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 1;
+    }
+
+    /* Мягкое атмосферное свечение позади карточки */
+    .ambient-glow {
+      position: fixed;
+      width: min(75vw, 480px);
+      height: min(75vw, 480px);
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(245, 215, 150, 0.14) 0%, rgba(245, 215, 150, 0.03) 50%, transparent 72%);
+      filter: blur(28px);
+      pointer-events: none;
+      z-index: 2;
+      transition: transform 0.8s ease, opacity 0.8s ease;
+    }
+
+    .ambient-glow.finale {
+      opacity: 1;
+      transform: translate(-50%, -50%) scale(1.22);
+      background: radial-gradient(circle, rgba(245, 215, 150, 0.24) 0%, rgba(255, 246, 224, 0.08) 45%, transparent 72%);
+    }
+
+    /* Центровка открытки */
+    .viewport {
+      position: relative;
+      z-index: 3;
+      width: 100%;
+      height: 100dvh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px 16px;
+    }
+
+    /* Стеклянная карточка */
+    .card {
+      position: relative;
+      width: 100%;
+      max-width: 440px;
+      min-height: 460px;
+      max-height: calc(100dvh - 40px);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 28px 26px 24px;
+      border-radius: 28px;
+      background: var(--card-bg);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid var(--gold-border);
+      box-shadow:
+        0 24px 60px rgba(0, 0, 0, 0.52),
+        0 0 0 1px rgba(255, 246, 224, 0.06) inset,
+        0 1px 0 rgba(255, 246, 224, 0.24) inset;
+      overflow: hidden;
+      touch-action: pan-y;
+    }
+
+    /* Декоративные уголки-блики */
+    .card::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: 28px;
+      background: linear-gradient(135deg, rgba(255, 246, 224, 0.09) 0%, transparent 36%, transparent 70%, rgba(245, 215, 150, 0.06) 100%);
+      pointer-events: none;
+    }
+
+    /* Верхняя панель с индикатором прогресса */
+    .card-header {
+      position: relative;
+      z-index: 2;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+
+    .progress-dots {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .dot {
+      width: 24px;
+      height: 4px;
+      border-radius: 999px;
+      background: rgba(255, 246, 224, 0.18);
+      border: none;
+      padding: 0;
+      cursor: pointer;
+      transition: all 0.35s ease;
+    }
+
+    .dot.active {
+      width: 34px;
+      background: linear-gradient(90deg, var(--gold), var(--gold-soft));
+      box-shadow: 0 0 12px rgba(245, 215, 150, 0.55);
+    }
+
+    .dot.completed {
+      background: rgba(245, 215, 150, 0.48);
+    }
+
+    .page-counter {
+      font-size: 13px;
+      font-weight: 500;
+      letter-spacing: 0.08em;
+      color: var(--gold);
+      opacity: 0.9;
+      user-select: none;
+    }
+
+    /* Контейнер со слайдами */
+    .slides-viewport {
+      position: relative;
+      z-index: 2;
+      flex: 1;
+      display: flex;
+      align-items: center;
+      min-height: 290px;
+    }
+
+    .slide {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 8px 4px;
+      opacity: 0;
+      visibility: hidden;
+      transform: translateX(28px) scale(0.985);
+      transition: opacity 0.45s cubic-bezier(0.22, 1, 0.36, 1),
+                  transform 0.45s cubic-bezier(0.22, 1, 0.36, 1),
+                  visibility 0.45s;
+      pointer-events: none;
+    }
+
+    .slide.exit-left {
+      transform: translateX(-28px) scale(0.985);
+    }
+
+    .slide.exit-right {
+      transform: translateX(28px) scale(0.985);
+    }
+
+    .slide.active {
+      opacity: 1;
+      visibility: visible;
+      transform: translateX(0) scale(1);
+      pointer-events: auto;
+    }
+
+    /* Декоративная иконка-символ над заголовком */
+    .ornament {
+      width: 56px;
+      height: 56px;
+      margin-bottom: 20px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: radial-gradient(circle, rgba(245, 215, 150, 0.18), rgba(245, 215, 150, 0.04));
+      border: 1px solid rgba(245, 215, 150, 0.32);
+      color: var(--gold-soft);
+      font-size: 24px;
+      box-shadow: 0 0 24px rgba(245, 215, 150, 0.16);
+      flex-shrink: 0;
+    }
+
+    .ornament svg {
+      width: 26px;
+      height: 26px;
+      stroke: var(--gold);
+      fill: none;
+      stroke-width: 1.5;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    .slide-title {
+      font-family: var(--font-serif);
+      font-size: clamp(27px, 6.8vw, 34px);
+      font-weight: 600;
+      line-height: 1.2;
+      color: var(--gold-soft);
+      margin-bottom: 16px;
+      letter-spacing: 0.01em;
+      text-shadow: 0 2px 18px rgba(245, 215, 150, 0.22);
+    }
+
+    .divider {
+      width: 48px;
+      height: 1px;
+      background: linear-gradient(90deg, transparent, var(--gold), transparent);
+      margin: 0 auto 18px;
+      opacity: 0.85;
+    }
+
+    .slide-text {
+      font-size: clamp(15.5px, 4vw, 17px);
+      line-height: 1.68;
+      color: var(--text-muted);
+      max-width: 34ch;
+      font-weight: 400;
+    }
+
+    /* Нижняя панель с кнопками */
+    .card-footer {
+      position: relative;
+      z-index: 2;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-top: 22px;
+      padding-top: 16px;
+      border-top: 1px solid rgba(255, 246, 224, 0.1);
+    }
+
+    .btn {
+      appearance: none;
+      border: none;
+      border-radius: 16px;
+      padding: 13px 18px;
+      font-family: var(--font-sans);
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      transition: transform 0.18s ease, box-shadow 0.25s ease, background 0.25s ease, opacity 0.25s ease;
+      user-select: none;
+    }
+
+    .btn:active {
+      transform: scale(0.97);
+    }
+
+    .btn-primary {
+      flex: 1;
+      background: linear-gradient(135deg, #f5d796 0%, #e7be70 100%);
+      color: #161822;
+      box-shadow: 0 8px 24px rgba(245, 215, 150, 0.28);
+    }
+
+    .btn-primary:hover {
+      box-shadow: 0 10px 28px rgba(245, 215, 150, 0.42);
+      background: linear-gradient(135deg, #fff0c4 0%, #efd08d 100%);
+    }
+
+    .btn-secondary {
+      background: rgba(255, 246, 224, 0.08);
+      color: var(--gold-soft);
+      border: 1px solid rgba(245, 215, 150, 0.22);
+      padding: 13px 16px;
+    }
+
+    .btn-secondary:hover {
+      background: rgba(255, 246, 224, 0.14);
+    }
+
+    .btn-secondary.hidden {
+      display: none;
+    }
+
+    /* Подсказка о свайпе */
+    .swipe-hint {
+      position: fixed;
+      bottom: 12px;
+      left: 50%;
+      transform: translateX(-50%);
+      font-size: 12px;
+      color: rgba(248, 245, 239, 0.45);
+      letter-spacing: 0.04em;
+      pointer-events: none;
+      z-index: 3;
+      white-space: nowrap;
+      transition: opacity 0.4s ease;
+    }
+
+    /* Адаптив для совсем компактных экранов */
+    @media (max-height: 600px) {
+      .card {
+        min-height: 380px;
+        padding: 20px 20px 18px;
+      }
+      .ornament {
+        width: 44px;
+        height: 44px;
+        margin-bottom: 12px;
+      }
+      .slides-viewport {
+        min-height: 230px;
+      }
+    }
+
+    @media (max-width: 360px) {
+      .card {
+        padding: 22px 18px 20px;
+        border-radius: 24px;
+      }
+      .btn {
+        padding: 12px 14px;
+        font-size: 14px;
+      }
+    }
+
+    /* Уважение к настройке уменьшенного движения */
+    @media (prefers-reduced-motion: reduce) {
+      .slide, .dot, .btn, .ambient-glow {
+        transition-duration: 0.15s !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <!-- Канвас для лёгкого снега и праздничных искр на финальной странице -->
+  <canvas id="effects-canvas" aria-hidden="true"></canvas>
+  <div class="ambient-glow" id="ambient-glow" aria-hidden="true"></div>
+
+  <main class="viewport">
+    <section class="card" id="card" aria-live="polite" aria-label="Новогодняя открытка">
+      <!-- Верхняя панель: индикатор прогресса -->
+      <header class="card-header">
+        <div class="progress-dots" role="tablist" aria-label="Страницы открытки">
+          <button class="dot active" data-index="0" role="tab" aria-selected="true" aria-label="Страница 1"></button>
+          <button class="dot" data-index="1" role="tab" aria-selected="false" aria-label="Страница 2"></button>
+          <button class="dot" data-index="2" role="tab" aria-selected="false" aria-label="Страница 3"></button>
+          <button class="dot" data-index="3" role="tab" aria-selected="false" aria-label="Страница 4"></button>
+          <button class="dot" data-index="4" role="tab" aria-selected="false" aria-label="Страница 5"></button>
+        </div>
+        <span class="page-counter" id="page-counter">1 / 5</span>
+      </header>
+
+      <!-- Контейнер 5 страниц -->
+      <div class="slides-viewport" id="slides-viewport">
+        <!-- Страница 1: Обложка -->
+        <article class="slide active" data-slide="0">
+          <div class="ornament" aria-hidden="true">
+            <svg viewBox="0 0 24 24">
+              <path d="M12 2v20M2 12h20M4.93 4.93l14.14 14.14M19.07 4.93L4.93 19.07" />
+              <circle cx="12" cy="12" r="2.2" fill="#f5d796" stroke="none" />
+            </svg>
+          </div>
+          <h1 class="slide-title">С Новым годом!</h1>
+          <div class="divider"></div>
+          <p class="slide-text">
+            Этот год подходит к концу, и я хочу подарить тебе немного тепла и света. Нажми на кнопку ниже, чтобы открыть поздравление.
+          </p>
+        </article>
+
+        <!-- Страница 2: Пожелания -->
+        <article class="slide" data-slide="1">
+          <div class="ornament" aria-hidden="true">
+            <svg viewBox="0 0 24 24">
+              <path d="M12 3l1.9 5.8h6.1l-4.95 3.6 1.9 5.8L12 14.6l-4.95 3.6 1.9-5.8L4 8.8h6.1L12 3z" />
+            </svg>
+          </div>
+          <h2 class="slide-title">Пусть будет много радости</h2>
+          <div class="divider"></div>
+          <p class="slide-text">
+            Я желаю тебе, чтобы каждый новый день приносил повод для искренней улыбки. Чтобы рядом всегда были те, кто поддерживает и понимает без лишних слов, а мечты постепенно становились реальностью.
+          </p>
+        </article>
+
+        <!-- Страница 3: Пусть в этом году... -->
+        <article class="slide" data-slide="2">
+          <div class="ornament" aria-hidden="true">
+            <svg viewBox="0 0 24 24">
+              <path d="M12 2l2.4 7.2L22 12l-7.6 2.8L12 22l-2.4-7.2L2 12l7.6-2.8L12 2z" />
+            </svg>
+          </div>
+          <h2 class="slide-title">Пусть в этом году…</h2>
+          <div class="divider"></div>
+          <p class="slide-text">
+            …у тебя хватит сил на всё задуманное, вдохновение не покидает в важные моменты, а любые трудности оказываются лишь ступеньками к чему-то большему. Пусть сбываются даже самые тихие и сокровенные желания.
+          </p>
+        </article>
+
+        <!-- Страница 4: Отпускаем старое -->
+        <article class="slide" data-slide="3">
+          <div class="ornament" aria-hidden="true">
+            <svg viewBox="0 0 24 24">
+              <path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z" />
+            </svg>
+          </div>
+          <h2 class="slide-title">Оставь всё лишнее позади</h2>
+          <div class="divider"></div>
+          <p class="slide-text">
+            Главное — помнить: всё плохое, что было в уходящем году, пусть навсегда останется там. Не бери с собой тревоги, обиды и усталость. Забери в Новый год только всё самое доброе, светлое и дорогое сердцу.
+          </p>
+        </article>
+
+        <!-- Страница 5: Финал -->
+        <article class="slide" data-slide="4">
+          <div class="ornament" aria-hidden="true">
+            <svg viewBox="0 0 24 24">
+              <path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83" />
+              <circle cx="12" cy="12" r="3.2" fill="#f5d796" stroke="none" />
+            </svg>
+          </div>
+          <h2 class="slide-title">С Новым годом!</h2>
+          <div class="divider"></div>
+          <p class="slide-text">
+            Пусть 2027 год станет для тебя особенным, тёплым и по-настоящему счастливым. Береги себя и верь в чудеса!
+          </p>
+        </article>
+      </div>
+
+      <!-- Нижняя панель навигации -->
+      <footer class="card-footer">
+        <button class="btn btn-secondary hidden" id="prev-btn" type="button">← Назад</button>
+        <button class="btn btn-primary" id="next-btn" type="button">Открыть открытку →</button>
+      </footer>
+    </section>
+  </main>
+
+  <div class="swipe-hint" id="swipe-hint">Листайте свайпом или стрелками</div>
+
+  <script>
+    (function () {
+      "use strict";
+
+      /* -----------------------------
+         1. ЛОГИКА ПЕРЕЛИСТЫВАНИЯ
+      ----------------------------- */
+      const slides = Array.from(document.querySelectorAll(".slide"));
+      const dots = Array.from(document.querySelectorAll(".dot"));
+      const prevBtn = document.getElementById("prev-btn");
+      const nextBtn = document.getElementById("next-btn");
+      const pageCounter = document.getElementById("page-counter");
+      const card = document.getElementById("card");
+      const ambientGlow = document.getElementById("ambient-glow");
+      const swipeHint = document.getElementById("swipe-hint");
+
+      const totalSlides = slides.length;
+      let currentIndex = 0;
+      let hasCelebrated = false;
+
+      function updateUI(newIndex) {
+        if (newIndex < 0 || newIndex >= totalSlides || newIndex === currentIndex) {
+          return;
+        }
+
+        const direction = newIndex > currentIndex ? 1 : -1;
+        const oldSlide = slides[currentIndex];
+        const nextSlide = slides[newIndex];
+
+        // Плавный уход предыдущей страницы
+        oldSlide.classList.remove("active", "exit-left", "exit-right");
+        oldSlide.classList.add(direction > 0 ? "exit-left" : "exit-right");
+
+        // Подготовка стартовой позиции новой страницы
+        nextSlide.classList.remove("exit-left", "exit-right", "active");
+        nextSlide.style.transition = "none";
+        nextSlide.style.transform = direction > 0
+          ? "translateX(28px) scale(0.985)"
+          : "translateX(-28px) scale(0.985)";
+        void nextSlide.offsetWidth; // принудительный reflow
+        nextSlide.style.transition = "";
+        nextSlide.style.transform = "";
+        nextSlide.classList.add("active");
+
+        currentIndex = newIndex;
+
+        // Индикатор прогресса
+        pageCounter.textContent = `${currentIndex + 1} / ${totalSlides}`;
+        dots.forEach((dot, idx) => {
+          dot.classList.toggle("active", idx === currentIndex);
+          dot.classList.toggle("completed", idx < currentIndex);
+          dot.setAttribute("aria-selected", idx === currentIndex ? "true" : "false");
+        });
+
+        // Кнопки
+        if (currentIndex === 0) {
+          prevBtn.classList.add("hidden");
+          nextBtn.textContent = "Открыть открытку →";
+        } else if (currentIndex === totalSlides - 1) {
+          prevBtn.classList.remove("hidden");
+          nextBtn.textContent = "Прочитать сначала ↺";
+        } else {
+          prevBtn.classList.remove("hidden");
+          nextBtn.textContent = "Далее →";
+        }
+
+        // Подсветка и праздничные искры на финальной странице
+        if (currentIndex === totalSlides - 1) {
+          ambientGlow.classList.add("finale");
+          launchSparks();
+          hasCelebrated = true;
+        } else {
+          ambientGlow.classList.remove("finale");
+        }
+
+        // Скрываем подсказку после первого переключения
+        if (swipeHint && currentIndex > 0) {
+          swipeHint.style.opacity = "0";
+        }
+      }
+
+      nextBtn.addEventListener("click", () => {
+        if (currentIndex === totalSlides - 1) {
+          hasCelebrated = false;
+          updateUI(0);
+        } else {
+          updateUI(currentIndex + 1);
+        }
+      });
+
+      prevBtn.addEventListener("click", () => {
+        updateUI(currentIndex - 1);
+      });
+
+      dots.forEach((dot) => {
+        dot.addEventListener("click", () => {
+          const target = Number(dot.dataset.index);
+          updateUI(target);
+        });
+      });
+
+      // Клавиатура (стрелки влево/вправо, пробел/Enter на кнопках работают нативно)
+      document.addEventListener("keydown", (event) => {
+        if (event.key === "ArrowRight") {
+          event.preventDefault();
+          if (currentIndex < totalSlides - 1) updateUI(currentIndex + 1);
+        } else if (event.key === "ArrowLeft") {
+          event.preventDefault();
+          if (currentIndex > 0) updateUI(currentIndex - 1);
+        }
+      });
+
+      // Поддержка свайпов на смартфоне
+      let touchStartX = 0;
+      let touchStartY = 0;
+      let isTrackingTouch = false;
+
+      card.addEventListener("touchstart", (e) => {
+        if (e.touches.length !== 1) return;
+        touchStartX = e.touches[0].clientX;
+        touchStartY = e.touches[0].clientY;
+        isTrackingTouch = true;
+      }, { passive: true });
+
+      card.addEventListener("touchend", (e) => {
+        if (!isTrackingTouch) return;
+        isTrackingTouch = false;
+        const touchEndX = e.changedTouches[0].clientX;
+        const touchEndY = e.changedTouches[0].clientY;
+        const dx = touchEndX - touchStartX;
+        const dy = touchEndY - touchStartY;
+
+        // Горизонтальный свайп не менее 45px и заметнее вертикального
+        if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+          if (dx < 0 && currentIndex < totalSlides - 1) {
+            updateUI(currentIndex + 1);
+          } else if (dx > 0 && currentIndex > 0) {
+            updateUI(currentIndex - 1);
+          }
+        }
+      }, { passive: true });
+
+      /* -----------------------------
+         2. СНЕГ И ПРАЗДНИЧНЫЕ ИСКРЫ
+      ----------------------------- */
+      const canvas = document.getElementById("effects-canvas");
+      const ctx = canvas.getContext("2d");
+
+      let width = 0;
+      let height = 0;
+      let snowflakes = [];
+      let sparks = [];
+
+      function resizeCanvas() {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        width = window.innerWidth;
+        height = window.innerHeight;
+        canvas.width = Math.floor(width * dpr);
+        canvas.height = Math.floor(height * dpr);
+        canvas.style.width = width + "px";
+        canvas.style.height = height + "px";
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+        initSnowflakes();
+      }
+
+      function initSnowflakes() {
+        // Небольшое количество мягких снежинок, чтобы не нагружать CPU
+        const count = width < 600 ? 34 : 52;
+        snowflakes = Array.from({ length: count }, () => ({
+          x: Math.random() * width,
+          y: Math.random() * height,
+          r: Math.random() * 2.1 + 0.8,
+          speedY: Math.random() * 0.55 + 0.25,
+          speedX: (Math.random() - 0.5) * 0.28,
+          swayPhase: Math.random() * Math.PI * 2,
+          alpha: Math.random() * 0.45 + 0.22
+        }));
+      }
+
+      function launchSparks() {
+        const colors = ["#f5d796", "#fff6e0", "#e6b86a", "#ffffff"];
+        const originX = width / 2;
+        const originY = height / 2 - 40;
+        const burstCount = width < 600 ? 38 : 56;
+
+        for (let i = 0; i < burstCount; i++) {
+          const angle = Math.random() * Math.PI * 2;
+          const speed = Math.random() * 4.2 + 1.6;
+          sparks.push({
+            x: originX,
+            y: originY,
+            vx: Math.cos(angle) * speed,
+            vy: Math.sin(angle) * speed - 1.2,
+            size: Math.random() * 2.6 + 1.2,
+            color: colors[Math.floor(Math.random() * colors.length)],
+            alpha: 1,
+            decay: Math.random() * 0.014 + 0.011,
+            gravity: 0.06
+          });
+        }
+      }
+
+      function animate() {
+        ctx.clearRect(0, 0, width, height);
+
+        // Рисуем мягкий снег
+        for (let i = 0; i < snowflakes.length; i++) {
+          const f = snowflakes[i];
+          f.swayPhase += 0.01;
+          f.y += f.speedY;
+          f.x += f.speedX + Math.sin(f.swayPhase) * 0.16;
+
+          if (f.y > height + 8) {
+            f.y = -8;
+            f.x = Math.random() * width;
+          }
+          if (f.x > width + 8) f.x = -8;
+          if (f.x < -8) f.x = width + 8;
+
+          ctx.beginPath();
+          ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+          ctx.fillStyle = `rgba(255, 246, 224, ${f.alpha})`;
+          ctx.fill();
+        }
+
+        // Рисуем праздничные искры на финальной странице
+        for (let i = sparks.length - 1; i >= 0; i--) {
+          const s = sparks[i];
+          s.x += s.vx;
+          s.y += s.vy;
+          s.vy += s.gravity;
+          s.vx *= 0.985;
+          s.alpha -= s.decay;
+
+          if (s.alpha <= 0) {
+            sparks.splice(i, 1);
+            continue;
+          }
+
+          ctx.save();
+          ctx.globalAlpha = s.alpha;
+          ctx.beginPath();
+          ctx.arc(s.x, s.y, s.size, 0, Math.PI * 2);
+          ctx.fillStyle = s.color;
+          ctx.shadowBlur = 10;
+          ctx.shadowColor = s.color;
+          ctx.fill();
+          ctx.restore();
+        }
+
+        requestAnimationFrame(animate);
+      }
+
+      window.addEventListener("resize", resizeCanvas);
+      window.addEventListener("load", () => {
+        resizeCanvas();
+        animate();
+      });
+    })();
+  </script>
+</body>
+</html>
